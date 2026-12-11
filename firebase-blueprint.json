@@ -1,0 +1,19 @@
+{
+  "entities": [
+    {
+      "name": "Task",
+      "description": "Georeferenced agricultural and operational tasks",
+      "properties": [
+        { "name": "title", "type": "string", "description": "Task description" },
+        { "name": "locationName", "type": "string", "description": "Georeferenced sector or address" },
+        { "name": "lat", "type": "number", "description": "Latitude" },
+        { "name": "lng", "type": "number", "description": "Longitude" },
+        { "name": "priority", "type": "string", "description": "Priority level: alta, moderada, baixa" },
+        { "name": "completed", "type": "boolean", "description": "Whether task is completed" },
+        { "name": "userId", "type": "string", "description": "Owner user ID or email" },
+        { "name": "countdown", "type": "string", "description": "Time until due or warning" },
+        { "name": "createdAt", "type": "string", "description": "ISO creation timestamp" }
+      ]
+    }
+  ]
+}

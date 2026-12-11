@@ -1,0 +1,6 @@
+{
+  "name": "Now Cast",
+  "description": "Nowcast – The weather that matters right now. Climate Intelligence & Georeferenced Task Management MVP.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
