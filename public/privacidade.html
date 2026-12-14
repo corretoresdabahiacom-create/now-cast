@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Política de Privacidade – NowCast</title>
+<link rel="stylesheet" href="/legal.css" />
+</head>
+<body>
+<!-- RASCUNHO: revisar com advogado e preencher os campos entre colchetes antes de publicar. -->
+<h1>Política de Privacidade</h1>
+<p class="meta">NowCast · Última atualização: [DATA DE VIGÊNCIA]</p>
+
+<h2>1. Quem somos</h2>
+<p>O NowCast é oferecido por <strong>[RAZÃO SOCIAL]</strong>, inscrita no CNPJ sob o nº <strong>[CNPJ]</strong>, com sede em [ENDEREÇO COMPLETO] ("nós"). Somos a controladora dos dados pessoais tratados no app, nos termos da Lei nº 13.709/2018 (LGPD).</p>
+<p>Encarregado pelo tratamento de dados (DPO): [NOME DO ENCARREGADO], e-mail <a href="mailto:[E-MAIL DO ENCARREGADO]">[E-MAIL DO ENCARREGADO]</a>.</p>
+
+<h2>2. Quais dados coletamos e para quê</h2>
+<table>
+<tr><th>Dado</th><th>Para que usamos</th><th>Base legal (LGPD)</th></tr>
+<tr><td>Nome e e-mail (cadastro ou login com Google)</td><td>Criar e manter sua conta, autenticar você e falar com você sobre o serviço</td><td>Execução de contrato (art. 7º, V)</td></tr>
+<tr><td>Senha</td><td>Autenticação. A senha é guardada pelo Google Firebase Authentication de forma cifrada; nós não temos acesso a ela</td><td>Execução de contrato (art. 7º, V)</td></tr>
+<tr><td>Tarefas que você cadastra: título, nome do local, latitude e longitude, prioridade, situação e datas</td><td>Mostrar suas tarefas no mapa e o clima previsto para cada local</td><td>Execução de contrato (art. 7º, V)</td></tr>
+<tr><td>Localização do aparelho (só se você permitir no navegador)</td><td>Mostrar o clima onde você está</td><td>Consentimento (art. 7º, I), que você pode retirar nas configurações do navegador</td></tr>
+<tr><td>Cidade ou endereço pesquisado</td><td>Buscar a previsão do tempo</td><td>Execução de contrato (art. 7º, V)</td></tr>
+<tr><td>Mensagens, imagens e perguntas enviadas ao assistente de IA</td><td>Gerar a resposta do assistente</td><td>Execução de contrato (art. 7º, V)</td></tr>
+<tr><td>Dados técnicos: endereço IP, data e hora de acesso, tipo de navegador</td><td>Segurança, prevenção de abuso e cumprimento do Marco Civil da Internet</td><td>Obrigação legal (art. 7º, II) e legítimo interesse (art. 7º, IX)</td></tr>
+</table>
+<p>Não coletamos dados sensíveis e pedimos que você não os envie ao assistente de IA. O NowCast não é destinado a menores de 18 anos.</p>
+
+<h2 id="cookies">3. Cookies e armazenamento no navegador</h2>
+<p>O NowCast <strong>não usa cookies de publicidade, pixels (como o da Meta) nem ferramentas de análise de audiência (como o Google Analytics)</strong>. Usamos apenas armazenamento estritamente necessário para o app funcionar:</p>
+<table>
+<tr><th>Nome</th><th>Finalidade</th><th>Duração</th></tr>
+<tr><td>nowcast_user_session</td><td>Manter você conectado</td><td>Até você sair da conta</td></tr>
+<tr><td>Dados do Firebase Authentication (IndexedDB)</td><td>Sessão de login segura</td><td>Até você sair da conta</td></tr>
+<tr><td>nowcast_tasks_mvp</td><td>Tarefas de demonstração guardadas só no seu aparelho</td><td>Até você limpar os dados do navegador</td></tr>
+<tr><td>nowcast_lang e nowcast_theme</td><td>Lembrar idioma e tema escolhidos</td><td>Até você limpar os dados do navegador</td></tr>
+<tr><td>nowcast_cookie_notice</td><td>Lembrar que você já viu o aviso de cookies</td><td>Até você limpar os dados do navegador</td></tr>
+</table>
+<p>Se algum dia passarmos a usar ferramentas de análise ou publicidade, elas só serão ativadas depois do seu consentimento no aviso de cookies, e esta política será atualizada antes.</p>
+
+<h2>4. Com quem compartilhamos</h2>
+<p>Não vendemos seus dados. Compartilhamos apenas o necessário com estes fornecedores, que atuam como operadores:</p>
+<ul>
+<li><strong>Google (Firebase Authentication, Cloud Firestore e Gemini API)</strong>: login, armazenamento das tarefas e respostas do assistente de IA.</li>
+<li><strong>OpenWeatherMap</strong>: recebe a cidade pesquisada para devolver a previsão.</li>
+<li><strong>CARTO</strong> (imagens do mapa), <strong>Google Fonts</strong> e <strong>unpkg</strong> (fontes e estilos): recebem o seu endereço IP quando o navegador baixa esses arquivos.</li>
+<li>Autoridades públicas, quando exigido por lei ou ordem judicial.</li>
+</ul>
+<p>Alguns desses fornecedores ficam fora do Brasil. A transferência internacional é feita com base no art. 33 da LGPD, com fornecedores que adotam cláusulas contratuais e medidas de segurança adequadas.</p>
+
+<h2>5. Por quanto tempo guardamos</h2>
+<ul>
+<li>Conta e tarefas: enquanto sua conta existir. Ao excluir a conta, apagamos os dados em até [PRAZO, ex.: 30] dias.</li>
+<li>Registros de acesso (IP, data e hora): 6 meses, como exige o art. 15 do Marco Civil da Internet (Lei nº 12.965/2014).</li>
+<li>Conversas com o assistente de IA: não guardamos em banco de dados; o fornecedor pode retê-las pelo prazo da política dele.</li>
+</ul>
+
+<h2>6. Segurança</h2>
+<p>As tarefas ficam no Cloud Firestore com regras de acesso que permitem que cada pessoa leia e altere apenas as próprias tarefas. A comunicação é feita por HTTPS e as rotas de IA têm limite de uso para evitar abuso. Nenhum sistema é 100% seguro; se houver incidente que possa causar risco relevante, avisaremos você e a ANPD.</p>
+
+<h2>7. Seus direitos</h2>
+<p>Você pode, a qualquer momento e sem custo: confirmar se tratamos seus dados, acessá-los, corrigi-los, pedir anonimização, bloqueio ou exclusão, pedir a portabilidade, saber com quem compartilhamos, retirar o consentimento e se opor a tratamentos (art. 18 da LGPD). Escreva para <a href="mailto:[E-MAIL DE CONTATO]">[E-MAIL DE CONTATO]</a>. Respondemos em até 15 dias. Você também pode reclamar à Autoridade Nacional de Proteção de Dados (ANPD).</p>
+
+<h2>8. Mudanças nesta política</h2>
+<p>Se mudarmos esta política de forma relevante, avisaremos no app antes de a mudança valer.</p>
+
+<footer>
+[RAZÃO SOCIAL] · CNPJ [CNPJ] · [ENDEREÇO COMPLETO] · <a href="mailto:[E-MAIL DE CONTATO]">[E-MAIL DE CONTATO]</a><br />
+<a href="/termos.html">Termos de Uso</a> · <a href="/">Voltar ao NowCast</a>
+</footer>
+</body>
+</html>

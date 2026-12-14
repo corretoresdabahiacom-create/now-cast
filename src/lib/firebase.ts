@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, signInWithEmailAndPassword, signOut as fbSignOut, onAuthStateChanged, GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
+import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile, signOut as fbSignOut, GoogleAuthProvider, signInWithPopup, User } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
 import { UserAccount } from '../types';
 
@@ -27,6 +27,19 @@ try {
 
 export { auth, db };
 
+/**
+ * Modo demonstração: só liga com VITE_DEMO_MODE=true.
+ * Nele existem contas fictícias e dados guardados apenas no navegador.
+ * Em produção deixe desligado: as contas fictícias não funcionam e o login
+ * passa a depender só do Firebase Auth.
+ */
+export const DEMO_MODE = import.meta.env.VITE_DEMO_MODE === 'true';
+
+/** Firebase configurado de verdade (não as chaves de exemplo). */
+export const FIREBASE_READY = Boolean(
+  auth && import.meta.env.VITE_FIREBASE_API_KEY && import.meta.env.VITE_FIREBASE_API_KEY !== 'dummy_api_key'
+);
+
 export const defaultUsers: Record<string, UserAccount> = {
   'usuario@nowcast.com': {
     email: 'usuario@nowcast.com',
@@ -42,6 +55,13 @@ export const defaultUsers: Record<string, UserAccount> = {
     role: 'admin',
     biometricEnabled: true
   }
+};
+
+// Senhas das contas fictícias. Só valem no modo demonstração e não dão
+// acesso a nenhum dado do Firestore (não existe usuário real por trás delas).
+const demoPasswords: Record<string, string> = {
+  'usuario@nowcast.com': 'usuario123',
+  'admin@nowcast.com': 'admin2130'
 };
 
 export function getStoredUser(): UserAccount | null {
@@ -64,43 +84,71 @@ export function setStoredUser(user: UserAccount | null) {
   }
 }
 
-export async function loginWithCredentials(email: string, pass: string): Promise<UserAccount> {
-  // Check exact simulated MVP accounts requested in prompt
-  const cleanEmail = email.trim().toLowerCase();
-  if (cleanEmail === 'usuario@nowcast.com' && pass === 'usuario123') {
-    const u = defaultUsers['usuario@nowcast.com'];
-    setStoredUser(u);
-    return u;
+/**
+ * Monta a conta exibida no app a partir do usuário do Firebase.
+ * O papel de administrador vem só de uma custom claim (admin: true) definida
+ * no servidor, nunca do e-mail digitado no navegador.
+ */
+async function toAccount(user: User, fallbackName?: string): Promise<UserAccount> {
+  let role: UserAccount['role'] = 'user';
+  try {
+    const token = await user.getIdTokenResult();
+    if (token.claims.admin === true) role = 'admin';
+  } catch {
+    role = 'user';
   }
-  if (cleanEmail === 'admin@nowcast.com' && pass === 'admin2130') {
-    const u = defaultUsers['admin@nowcast.com'];
+  const name = user.displayName || fallbackName || (user.email || 'Usuário').split('@')[0];
+  return {
+    email: user.email || '',
+    name,
+    avatar: name.slice(0, 2).toUpperCase(),
+    role,
+    biometricEnabled: false
+  };
+}
+
+export async function loginWithCredentials(email: string, pass: string): Promise<UserAccount> {
+  const cleanEmail = email.trim().toLowerCase();
+
+  if (DEMO_MODE && demoPasswords[cleanEmail] && demoPasswords[cleanEmail] === pass) {
+    const u = defaultUsers[cleanEmail];
     setStoredUser(u);
     return u;
   }
 
-  // Try real Firebase auth
-  if (auth && import.meta.env.VITE_FIREBASE_API_KEY) {
+  if (FIREBASE_READY) {
     try {
-      const cred = await signInWithEmailAndPassword(auth, email, pass);
-      const u: UserAccount = {
-        email: cred.user.email || email,
-        name: cred.user.displayName || email.split('@')[0],
-        avatar: (cred.user.email || 'U').slice(0, 2).toUpperCase(),
-        role: 'user',
-        biometricEnabled: true
-      };
+      const cred = await signInWithEmailAndPassword(auth, cleanEmail, pass);
+      const u = await toAccount(cred.user);
       setStoredUser(u);
       return u;
-    } catch (err: any) {
-      throw new Error("Credenciais inválidas. Para testar o MVP use: usuario@nowcast.com / usuario123 ou admin@nowcast.com / admin2130");
+    } catch {
+      throw new Error('E-mail ou senha inválidos.');
     }
   }
 
-  throw new Error("Credenciais incorretas. Use usuario@nowcast.com / usuario123 ou admin@nowcast.com / admin2130");
+  throw new Error('Login indisponível no momento. Tente novamente mais tarde.');
+}
+
+export async function signupWithCredentials(email: string, pass: string, name: string): Promise<UserAccount> {
+  if (!FIREBASE_READY) {
+    throw new Error('Cadastro indisponível no momento.');
+  }
+  const cred = await createUserWithEmailAndPassword(auth, email.trim().toLowerCase(), pass);
+  if (name) {
+    try { await updateProfile(cred.user, { displayName: name }); } catch {}
+  }
+  const u = await toAccount(cred.user, name);
+  setStoredUser(u);
+  return u;
 }
 
 export async function loginWithBiometrics(): Promise<UserAccount> {
-  // Simulate FaceID / Fingerprint biometric scan
+  // A biometria ainda é só uma simulação visual (sem WebAuthn).
+  // Por isso só existe no modo demonstração.
+  if (!DEMO_MODE) {
+    throw new Error('Login por biometria ainda não está disponível.');
+  }
   return new Promise((resolve) => {
     setTimeout(() => {
       const u = defaultUsers['usuario@nowcast.com'];
@@ -111,32 +159,19 @@ export async function loginWithBiometrics(): Promise<UserAccount> {
 }
 
 export async function loginWithGoogle(): Promise<UserAccount> {
-  if (auth && import.meta.env.VITE_FIREBASE_API_KEY) {
-    try {
-      const provider = new GoogleAuthProvider();
-      const res = await signInWithPopup(auth, provider);
-      const u: UserAccount = {
-        email: res.user.email || 'google@nowcast.com',
-        name: res.user.displayName || 'Usuário Google',
-        avatar: (res.user.displayName || 'G').slice(0, 2).toUpperCase(),
-        role: 'user',
-        biometricEnabled: true
-      };
-      setStoredUser(u);
-      return u;
-    } catch (e) {
-      console.warn("Google popup blocked or offline, using demo fallback");
-    }
+  if (FIREBASE_READY) {
+    const provider = new GoogleAuthProvider();
+    const res = await signInWithPopup(auth, provider);
+    const u = await toAccount(res.user);
+    setStoredUser(u);
+    return u;
   }
-  const u: UserAccount = {
-    email: 'google.auth@nowcast.com',
-    name: 'Analista Google Workspace',
-    avatar: 'GW',
-    role: 'user',
-    biometricEnabled: true
-  };
-  setStoredUser(u);
-  return u;
+  if (DEMO_MODE) {
+    const u = defaultUsers['usuario@nowcast.com'];
+    setStoredUser(u);
+    return u;
+  }
+  throw new Error('Login com Google indisponível no momento.');
 }
 
 export function logoutUser() {

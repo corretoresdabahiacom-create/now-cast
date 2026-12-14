@@ -1,9 +1,56 @@
 rules_version = '2';
+
+// Regras de segurança do Firestore do NowCast.
+// Princípio: tudo é negado, a não ser o que está liberado explicitamente abaixo.
+// Cada usuário autenticado (Firebase Auth) só lê e altera as próprias tarefas.
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Allow read/write for demo MVP exploration
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    // Campos permitidos e tipos esperados de uma tarefa.
+    function validTask(data) {
+      return data.keys().hasOnly([
+               'title', 'locationName', 'lat', 'lng', 'priority', 'completed',
+               'countdown', 'calendarSynced', 'biometricProtected', 'dueDate',
+               'userId', 'createdAt', 'updatedAt'
+             ])
+          && data.userId is string
+          && data.title is string && data.title.size() > 0 && data.title.size() <= 200
+          && data.locationName is string && data.locationName.size() <= 200
+          && data.lat is number && data.lat >= -90 && data.lat <= 90
+          && data.lng is number && data.lng >= -180 && data.lng <= 180
+          && data.priority in ['alta', 'moderada', 'baixa']
+          && data.completed is bool
+          && (!('countdown' in data) || (data.countdown is string && data.countdown.size() <= 50))
+          && (!('dueDate' in data) || (data.dueDate is string && data.dueDate.size() <= 40))
+          && (!('calendarSynced' in data) || data.calendarSynced is bool)
+          && (!('biometricProtected' in data) || data.biometricProtected is bool);
+    }
+
     match /tasks/{taskId} {
-      allow read, write: if true;
+      // Leitura e exclusão: só o dono.
+      allow read, delete: if isOwner(resource.data.userId);
+
+      // Criação: o documento precisa nascer com o uid de quem cria.
+      allow create: if isOwner(request.resource.data.userId)
+                    && validTask(request.resource.data);
+
+      // Atualização: só o dono, sem trocar o dono.
+      allow update: if isOwner(resource.data.userId)
+                    && request.resource.data.userId == resource.data.userId
+                    && validTask(request.resource.data);
+    }
+
+    // Qualquer outra coleção fica fechada.
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }
