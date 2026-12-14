@@ -9,7 +9,58 @@ dotenv.config();
 const app = express();
 const PORT = 3000;
 
-app.use(express.json({ limit: '50mb' }));
+app.disable('x-powered-by');
+// Atrás de um proxy (Cloud Run, Render etc.) o IP real vem no X-Forwarded-For.
+app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS || 1));
+
+// Cabeçalhos básicos de segurança em todas as respostas.
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'geolocation=(self), camera=(), microphone=()');
+  if (process.env.NODE_ENV === 'production') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+  next();
+});
+
+// Corpo JSON pequeno por padrão; só a análise de imagem aceita arquivos maiores.
+const smallJson = express.json({ limit: '100kb' });
+const mediaJson = express.json({ limit: '8mb' });
+app.use((req, res, next) => (req.path === '/api/ai/analyze-media' ? mediaJson : smallJson)(req, res, next));
+
+// Limite simples de requisições por IP nas rotas de IA, que gastam a chave do Gemini.
+const AI_WINDOW_MS = 60_000;
+const AI_MAX_PER_WINDOW = Number(process.env.AI_RATE_LIMIT_PER_MIN || 20);
+const aiHits = new Map<string, { count: number; resetAt: number }>();
+app.use('/api/ai', (req, res, next) => {
+  const now = Date.now();
+  const key = req.ip || 'unknown';
+  const entry = aiHits.get(key);
+  if (!entry || entry.resetAt <= now) {
+    aiHits.set(key, { count: 1, resetAt: now + AI_WINDOW_MS });
+  } else if (entry.count >= AI_MAX_PER_WINDOW) {
+    res.setHeader('Retry-After', String(Math.ceil((entry.resetAt - now) / 1000)));
+    return res.status(429).json({ error: 'Muitas solicitações. Aguarde um minuto e tente de novo.' });
+  } else {
+    entry.count += 1;
+  }
+  if (aiHits.size > 10_000) {
+    for (const [k, v] of aiHits) if (v.resetAt <= now) aiHits.delete(k);
+  }
+  next();
+});
+
+// Corta textos vindos do navegador para não mandar prompts gigantes ao modelo.
+function clip(value: unknown, max: number): string {
+  return typeof value === 'string' ? value.slice(0, max) : '';
+}
+
+// Modelos que o navegador pode escolher no chat. Qualquer outro valor cai no padrão.
+const CHAT_MODELS = new Set(['gemini-3.5-flash', 'gemini-3.1-flash-lite']);
+const ASPECT_RATIOS = new Set(['1:1', '3:4', '4:3', '9:16', '16:9']);
+const MEDIA_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 // Lazy initialize GenAI
 let aiClient: GoogleGenAI | null = null;
@@ -29,7 +80,7 @@ app.get('/api/health', (req, res) => {
 // Weather endpoint with OWM, Stormglass, NOAA, INMET simulation & consensus ML engine
 app.get('/api/weather', async (req, res) => {
   try {
-    const query = (req.query.q as string) || 'São Paulo, SP';
+    const query = clip(req.query.q, 100) || 'São Paulo, SP';
     
     // Default deterministic coordinates or city parsing
     let city = query;
@@ -191,14 +242,19 @@ app.get('/api/weather', async (req, res) => {
       alerts
     });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Erro interno.' });
   }
 });
 
 // Gemini Intelligence Chatbot Endpoint
 app.post('/api/ai/chat', async (req, res) => {
   try {
-    const { messages, roleInstruction, modelName = 'gemini-3.5-flash' } = req.body;
+    const { messages: rawMessages, roleInstruction: rawRole, modelName: rawModel } = req.body || {};
+    const modelName = CHAT_MODELS.has(rawModel) ? rawModel : 'gemini-3.5-flash';
+    const roleInstruction = clip(rawRole, 500);
+    const messages = Array.isArray(rawMessages)
+      ? rawMessages.slice(-20).map((m: any) => ({ sender: clip(m?.sender, 30), text: clip(m?.text, 2000) }))
+      : [];
     if (!process.env.GEMINI_API_KEY) {
       return res.json({
         reply: `[Simulação IA - ${roleInstruction || 'Assistente'}]: Análise concluída com base nos modelos determinísticos (INMET/NOAA/OWM). As condições de precipitação e marés estão favoráveis para execução das tarefas prioritárias hoje.`
@@ -224,7 +280,7 @@ app.post('/api/ai/chat', async (req, res) => {
 // Search Grounding Endpoint
 app.post('/api/ai/search', async (req, res) => {
   try {
-    const { query } = req.body;
+    const query = clip(req.body?.query, 300);
     if (!process.env.GEMINI_API_KEY) {
       return res.json({
         analysis: `Consenso verificado nos portais oficiais (INMET & NOAA): Previsão confirmada com 92% de assertividade para ${query}. Tendência de estabilidade térmica nas próximas 48 horas.`
@@ -240,14 +296,14 @@ app.post('/api/ai/search', async (req, res) => {
     });
     res.json({ analysis: response.text || "Consulta concluída." });
   } catch (err: any) {
-    res.json({ analysis: `Consenso oficial simulado via INMET/NOAA para ${req.body?.query}: Condições normais para a época do ano, sem alertas severos emitidos.` });
+    res.json({ analysis: `Consenso oficial simulado via INMET/NOAA para ${clip(req.body?.query, 100)}: Condições normais para a época do ano, sem alertas severos emitidos.` });
   }
 });
 
 // Maps Grounding Endpoint
 app.post('/api/ai/maps', async (req, res) => {
   try {
-    const { locationQuery } = req.body;
+    const locationQuery = clip(req.body?.locationQuery, 300);
     if (!process.env.GEMINI_API_KEY) {
       return res.json({
         geoAnalysis: `Coordenadas georreferenciadas confirmadas para ${locationQuery}. Risco climático de campo classificado como MODERADO. Acesso rodoviário livre de obstruções pluviais.`
@@ -270,7 +326,7 @@ app.post('/api/ai/maps', async (req, res) => {
 // Thinking Mode Endpoint
 app.post('/api/ai/thinking', async (req, res) => {
   try {
-    const { complexQuery } = req.body;
+    const complexQuery = clip(req.body?.complexQuery, 4000);
     if (!process.env.GEMINI_API_KEY) {
       return res.json({
         thinkingOutput: `[Thinking Mode - Raciocínio Profundo Concluído]:\n1. Cruzamento vetorial das isóbaras NOAA + INMET indica dissipação de frente fria.\n2. Evapotranspiração agrícola sob controle.\n3. Conclusão operacional: Autorizada pulverização e colheita nas propriedades do Sudeste e Centro-Oeste.`
@@ -291,7 +347,7 @@ app.post('/api/ai/thinking', async (req, res) => {
 // Low Latency Fast Endpoint
 app.post('/api/ai/fast', async (req, res) => {
   try {
-    const { prompt } = req.body;
+    const prompt = clip(req.body?.prompt, 1000);
     if (!process.env.GEMINI_API_KEY) {
       return res.json({ fastReply: "Previsão rápida: 24°C, Estável." });
     }
@@ -309,7 +365,9 @@ app.post('/api/ai/fast', async (req, res) => {
 // Image Generation Endpoint (1K, 2K, 4K & aspect ratios)
 app.post('/api/ai/image-gen', async (req, res) => {
   try {
-    const { prompt, aspectRatio = '16:9', qualitySize = '2K' } = req.body;
+    const prompt = clip(req.body?.prompt, 1000);
+    const aspectRatio = ASPECT_RATIOS.has(req.body?.aspectRatio) ? req.body.aspectRatio : '16:9';
+    const qualitySize = ['1K', '2K', '4K'].includes(req.body?.qualitySize) ? req.body.qualitySize : '2K';
     // Return simulated placeholder or try GenAI
     if (!process.env.GEMINI_API_KEY) {
       return res.json({
@@ -337,7 +395,6 @@ app.post('/api/ai/image-gen', async (req, res) => {
 // Veo Video Generation Endpoint
 app.post('/api/ai/video-gen', async (req, res) => {
   try {
-    const { prompt, aspectRatio = '16:9' } = req.body;
     // In sandbox environment video gen can take minutes or quota limit, provide realistic fallback video demo
     res.json({
       videoUrl: 'https://cdn.pixabay.com/video/2020/05/11/38722-421711797_large.mp4',
@@ -345,14 +402,16 @@ app.post('/api/ai/video-gen', async (req, res) => {
       engine: 'Veo 3.1 Fast Generate Preview Simulation'
     });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Erro interno.' });
   }
 });
 
 // Media Analysis (Image/Video Understanding)
 app.post('/api/ai/analyze-media', async (req, res) => {
   try {
-    const { mediaBase64, mediaType = 'image/jpeg', prompt = 'Analise as condições climáticas e agrícolas desta imagem.' } = req.body;
+    const mediaBase64 = typeof req.body?.mediaBase64 === 'string' ? req.body.mediaBase64 : '';
+    const mediaType = MEDIA_TYPES.has(req.body?.mediaType) ? req.body.mediaType : 'image/jpeg';
+    const prompt = clip(req.body?.prompt, 1000) || 'Analise as condições climáticas e agrícolas desta imagem.';
     if (!process.env.GEMINI_API_KEY || !mediaBase64) {
       return res.json({ analysis: "Análise visual de satélite/campo concluída: Vegetação saudável (NDVI 0.81), sem acúmulo severo de nuvens de tempestade na região inspecionada." });
     }
@@ -373,14 +432,14 @@ app.post('/api/ai/analyze-media', async (req, res) => {
 // Text to Speech (TTS) Endpoint
 app.post('/api/ai/tts', async (req, res) => {
   try {
-    const { text } = req.body;
+    const text = clip(req.body?.text, 2000);
     // Return sample audio or confirmation
     res.json({
       audioStatus: 'simulated',
       message: `Áudio sintetizado via gemini-3.1-flash-tts-preview: "${text?.slice(0, 50)}..."`
     });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Erro interno.' });
   }
 });
 
